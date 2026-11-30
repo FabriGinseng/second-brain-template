@@ -184,9 +184,9 @@ def avvia(vault, richiesta, repo, elenco, tipo=None, livello=None, prima=None, r
     basso/medio: `smistatore chiedi` staccato (su Paseo); alto: Terminale che lancia `smistatore chiedi` (che avvia claude). Solo macOS.
     NotImplementedError: altro sistema. ValueError: richiesta. LookupError: repo. RuntimeError con codice: ripetuto, apertura."""
     sistema = sistema or sys.platform
+    testo, cartella = _richiesta(richiesta), _cartella(repo, elenco)  # prima della piattaforma: un input sbagliato è 400/404 ovunque
     if sistema != "darwin":
         raise NotImplementedError("solo macOS")
-    testo, cartella = _richiesta(richiesta), _cartella(repo, elenco)
     d = classifica(vault, richiesta, repo, elenco, tipo=tipo, livello=livello, run=run)
     if (not isinstance(d, dict) or d.get("esecutore") not in ("paseo", "sessione") or not isinstance(d.get("modello"), str)
             or not isinstance(d.get("livello"), str) or not (d.get("tipo") is None or isinstance(d.get("tipo"), str))):

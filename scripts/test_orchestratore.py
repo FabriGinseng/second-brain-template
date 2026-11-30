@@ -2,10 +2,10 @@
 """Scheda Orchestratore: il backend parla con lo smistatore solo lanciando il suo eseguibile (percorso in config.json)."""
 import importlib.util
 import json
-import os
 import shlex
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -20,6 +20,8 @@ spec.loader.exec_module(orch)
 
 
 def eseguibile(cartella: Path, corpo: str) -> Path:
+    if sys.platform == "win32":
+        raise unittest.SkipTest("il finto smistatore è uno script /bin/sh: la scheda lancia solo su macOS")
     f = cartella / "smistatore"
     f.write_text("#!/bin/sh\n" + corpo)
     f.chmod(f.stat().st_mode | stat.S_IXUSR)
