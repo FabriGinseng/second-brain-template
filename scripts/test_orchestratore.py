@@ -49,6 +49,7 @@ class Percorso(Base):
         self.assertIsNone(orch.percorso_smistatore(self.vault))
         self.assertEqual(orch.dati(self.vault), {"attivo": False})
 
+    @unittest.skipIf(sys.platform == "win32", "su Windows os.access(X_OK) dà sempre vero: non esiste un file non eseguibile")
     def test_percorso_non_eseguibile_non_e_attivo(self):
         f = self.dir / "non-eseguibile"
         f.write_text("x")
