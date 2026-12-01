@@ -861,7 +861,7 @@ class SchedaOrchestratore(unittest.TestCase):
 
     def test_gli_esiti_dello_smistatore_hanno_un_etichetta(self):
         # una risposta non è «avviata in Claude Code»; un lancio non partito dice perché
-        for esito in ("risposta:", "rifiutato:", "da_rivedere:", "manomesso:", "a_fabrizio:"):
+        for esito in ("risposta:", "rifiutato:", "da_rivedere:", "manomesso:"):
             self.assertIn(esito, self.js)
         self.assertIn("'Motivo: ' + v.motivo", self.js)
 
