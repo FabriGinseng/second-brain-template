@@ -859,6 +859,12 @@ class SchedaOrchestratore(unittest.TestCase):
         for campo in ("v.harness", "v.agente", "v.modello", "v.esito", "v.tentativi"):
             self.assertIn(campo, self.js)
 
+    def test_gli_esiti_dello_smistatore_hanno_un_etichetta(self):
+        # una risposta non è «avviata in Claude Code»; un lancio non partito dice perché
+        for esito in ("risposta:", "rifiutato:", "da_rivedere:", "manomesso:", "a_fabrizio:"):
+            self.assertIn(esito, self.js)
+        self.assertIn("'Motivo: ' + v.motivo", self.js)
+
     def test_l_avvio_della_dashboard_non_aspetta_lo_smistatore(self):
         dash = (D / "dashboard.js").read_text(encoding="utf-8")
         self.assertNotIn("inizializza()).then", dash)  # nessuna catena che aspetti la scheda prima di mostrare la prima pagina

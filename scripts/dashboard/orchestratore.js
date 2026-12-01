@@ -187,7 +187,8 @@
   }
 
   const ESITI = { verde: 'riuscita', da_rivedere: 'da rivedere', rosso: 'fallita', manomesso: 'fermata (manomissione)', errore: 'errore',
-    avviato: 'avviata in Claude Code', 'in sessione': 'in questa sessione', 'in corso': 'in corso', 'non lanciata': 'solo classificata', a_fabrizio: 'tornata a te' };
+    avviato: 'avviata in Claude Code', 'in sessione': 'in questa sessione', 'in corso': 'in corso', 'non lanciata': 'solo classificata', a_fabrizio: 'tornata a te',
+    risposta: 'risposta data', rifiutato: 'non partita' };
 
   // Dove è andata la richiesta: harness (ciò che esegue), agente (chi lavora dentro), modello, esito. Chi non è stata lanciata non ha nulla di tutto questo.
   function esecuzione(v) {
@@ -195,6 +196,7 @@
     const pezzi = [['Harness', v.harness], ['Agente', v.agente], ['Modello', v.modello], ['Esito', ESITI[v.esito] || v.esito]];
     if (typeof v.costo === 'number') pezzi.push(['Costo', v.costo.toFixed(4) + ' $']);
     const riga = nodo('div', 'orch-esecuzione', pezzi.map(([k, x]) => nodo('span', 'orch-chip', [nodo('i', '', [k + ' ']), String(x)])));
+    if (v.motivo && (v.esito === 'rifiutato' || v.esito === 'errore')) riga.appendChild(nodo('div', 'sub', ['Motivo: ' + v.motivo]));  // perché non è partita
     if (v.tentativi && v.tentativi.length > 1) {  // salita di livello: ogni passo con il suo modello
       riga.appendChild(nodo('div', 'sub', ['Tentativi: ' + v.tentativi.map(t => t.livello + ' (' + t.modello + ') ' + (ESITI[t.esito] || t.esito)).join(' → ')]));
     }
