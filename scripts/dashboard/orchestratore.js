@@ -115,9 +115,36 @@
     testo.placeholder = 'Che cosa vuoi fare?';
     const repo = scelta(d.repo.map(r => [r, r]), d.repo[0]);
     const proposta = nodo('div', 'orch-proposta');
-    const invalida = () => { STATO.proposta = null; proposta.replaceChildren(); };
+    const risposta = nodo('div', 'orch-risposta');
+    const invalida = () => { STATO.proposta = null; proposta.replaceChildren(); risposta.replaceChildren(); };
     testo.addEventListener('input', invalida);
     repo.addEventListener('change', invalida);
+
+    // La risposta arriva da un modello che ha letto pagine web: va trattata come non fidata. Il lettore markdown rifiuta l'HTML grezzo
+    // (html:false), non fa immagini e blocca da solo javascript:/data:/vbscript:; poi si rimontano i link a mano (solo http/https,
+    // sempre in un'altra scheda e senza referrer). Se il lettore manca, il testo si mostra com'è.
+    const MD = window.markdownit ? window.markdownit({ html: false, linkify: false, typographer: false }).disable('image') : null;
+    function markdown(testo) {
+      const radice = nodo('div', 'orch-md');
+      if (!MD) { radice.textContent = testo; radice.style.whiteSpace = 'pre-wrap'; return radice; }
+      const doc = new DOMParser().parseFromString(MD.render(testo), 'text/html');
+      doc.querySelectorAll('a').forEach(a => {
+        if (/^https?:\/\//i.test(a.getAttribute('href') || '')) { a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; }
+        else a.replaceWith(document.createTextNode(a.textContent));
+      });
+      doc.querySelectorAll('script,style,iframe,object,embed,form,img,svg,link,meta').forEach(n => n.remove());
+      radice.append(...Array.from(doc.body.childNodes).map(n => document.importNode(n, true)));
+      return radice;
+    }
+
+    function mostraRisposta(r) {
+      const fonti = (r.fonti || []).filter(u => /^https?:\/\//.test(u)).map(u => {
+        const a = nodo('a', '', [u]);
+        a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        return nodo('li', '', [a]);
+      });
+      risposta.replaceChildren(markdown(r.testo), fonti.length ? nodo('ul', 'sub', fonti) : nodo('span'));
+    }
 
     function mostraProposta(p) {
       STATO.proposta = p;
@@ -125,14 +152,17 @@
       const tipoSel = scelta(tipi, p.tipo || ''), livSel = scelta(livelli().map(l => [l, l]), p.livello);
       tipoSel.addEventListener('change', () => { if (tipoSel.value) livSel.value = valori().tipi[tipoSel.value].livello; });
       const macos = d.sistema === 'darwin';
-      const avvia = bottone('Avvia', async () => {
+      const avvia = bottone(p.esecutore === 'risposta' ? 'Rispondi' : 'Avvia', async () => {
         // Si rimanda la decisione che l'utente vede (o la sua correzione), mai una nuova classificazione: potrebbe dare un'altra risposta.
         const corpo = { richiesta: testo.value, repo: repo.value, livello: livSel.value };
         if (tipoSel.value) corpo.tipo = tipoSel.value;
         if ((tipoSel.value || '') !== (p.tipo || '') || livSel.value !== p.livello) corpo.prima = p.tipo || undefined;
         try {
+          risposta.replaceChildren();
+          if (p.esecutore === 'risposta') avviso('Cerco la risposta…', false);
           const r = await chiama('/api/orchestratore/avvia', corpo);
-          avviso('Partita (' + r.livello + ', ' + r.modello + ', ' + (r.esecutore === 'paseo' ? 'su Paseo' : 'nel terminale') + ').', false);
+          if (r.esecutore === 'risposta') { mostraRisposta(r); avviso('Risposta (' + r.modello + ').', false); }
+          else avviso('Partita (' + r.livello + ', ' + r.modello + ', ' + (r.esecutore === 'paseo' ? 'su Paseo' : 'nel terminale') + ').', false);
           await carica();
         } catch (e) { avviso(e.message, true); }
       }, true);
@@ -153,7 +183,7 @@
       } catch (e) { avviso(e.message, true); }
     }
     STATO.usaDaStorico = (voce) => { testo.value = voce.richiesta; const r = d.repo.find(x => x.split('/').pop() === voce.repo); if (r) repo.value = r; return classifica(voce.tipo_task || null); };
-    return nodo('div', '', [testo, nodo('div', 'riga-azioni', [repo, bottone('Classifica', () => classifica(null), true)]), proposta]);
+    return nodo('div', '', [testo, nodo('div', 'riga-azioni', [repo, bottone('Classifica', () => classifica(null), true)]), proposta, risposta]);
   }
 
   const ESITI = { verde: 'riuscita', da_rivedere: 'da rivedere', rosso: 'fallita', manomesso: 'fermata (manomissione)', errore: 'errore',

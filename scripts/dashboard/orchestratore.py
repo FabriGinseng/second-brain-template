@@ -13,6 +13,8 @@ from pathlib import Path
 
 MASSIMO_USCITA = 200_000
 TIMEOUT = 30
+TIMEOUT_RISPOSTA = 90  # una ricerca web con la risposta dura qualche secondo
+MASSIMO_TESTO = 20_000
 
 
 class OrchestratoreErrore(Exception):
@@ -188,7 +190,7 @@ def avvia(vault, richiesta, repo, elenco, tipo=None, livello=None, prima=None, r
     if sistema != "darwin":
         raise NotImplementedError("solo macOS")
     d = classifica(vault, richiesta, repo, elenco, tipo=tipo, livello=livello, run=run)
-    if (not isinstance(d, dict) or d.get("esecutore") not in ("paseo", "sessione") or not isinstance(d.get("modello"), str)
+    if (not isinstance(d, dict) or d.get("esecutore") not in ("paseo", "sessione", "risposta") or not isinstance(d.get("modello"), str)
             or not isinstance(d.get("livello"), str) or not (d.get("tipo") is None or isinstance(d.get("tipo"), str))):
         raise OrchestratoreErrore("uscita")
     with BLOCCO:
@@ -202,6 +204,14 @@ def avvia(vault, richiesta, repo, elenco, tipo=None, livello=None, prima=None, r
     if prima is not None:
         scelta += ["--prima", _campo(prima)]
     smistatore = percorso_smistatore(vault)
+    esito = {"ok": True, "tipo": d.get("tipo"), "livello": d.get("livello"), "modello": d["modello"], "esecutore": d["esecutore"]}
+    if d["esecutore"] == "risposta":
+        # una domanda semplice: lo smistatore risponde con una chiamata sola e la risposta torna al browser (nessun agente, nessun repo toccato)
+        a = chiama(vault, ["chiedi", testo, "--repo", str(cartella), *scelta], run, timeout=TIMEOUT_RISPOSTA)
+        if not isinstance(a, dict) or not isinstance(a.get("testo"), str):
+            raise OrchestratoreErrore("uscita")
+        fonti = [u for u in (a.get("fonti") if isinstance(a.get("fonti"), list) else []) if isinstance(u, str) and u.startswith(("http://", "https://"))]
+        return {**esito, "testo": a["testo"][:MASSIMO_TESTO], "fonti": fonti[:10]}
     if d["esecutore"] == "sessione":
         _apri_terminale(cartella, smistatore, scelta, testo, Path(cartella_avvii), run)
     else:
@@ -210,4 +220,4 @@ def avvia(vault, richiesta, repo, elenco, tipo=None, livello=None, prima=None, r
         with open(cartella_log / ("orchestratore-%s.log" % datetime.now().strftime("%Y%m%d-%H%M%S-%f")), "ab") as f:
             lancia([str(smistatore), "chiedi", testo, "--repo", str(cartella), *scelta], stdin=subprocess.DEVNULL, stdout=f,
                    stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-    return {"ok": True, "tipo": d.get("tipo"), "livello": d.get("livello"), "modello": d["modello"], "esecutore": d["esecutore"]}
+    return esito

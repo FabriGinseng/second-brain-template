@@ -257,6 +257,28 @@ DECISIONE = {"esito": "classificato", "tipo": "ripetitivo", "livello": "basso", 
 ALTO = {**DECISIONE, "tipo": "debug", "livello": "alto", "modello": "opus", "esecutore": "sessione"}
 
 
+class LettoreMarkdown(unittest.TestCase):
+    """La risposta di una domanda semplice arriva da un modello che ha letto pagine web: il lettore markdown resta bloccato."""
+    D = RADICE / "scripts" / "dashboard"
+
+    def test_la_libreria_e_quella_scansionata(self):
+        import hashlib
+        voce = (self.D / "markdown-it.LEGGIMI.txt").read_text(encoding="utf-8")
+        self.assertIn(hashlib.sha256((self.D / "markdown-it.min.js").read_bytes()).hexdigest(), voce)
+
+    def test_e_servita_e_caricata_prima_della_scheda(self):
+        self.assertIn('"/markdown-it.min.js"', (self.D / "server.py").read_text(encoding="utf-8"))
+        html = (self.D / "index.html").read_text(encoding="utf-8")
+        self.assertLess(html.index("/markdown-it.min.js"), html.index("/orchestratore.js"))
+        self.assertNotIn("http", html[html.index("/markdown-it.min.js") - 40:html.index("/markdown-it.min.js") + 10])  # niente CDN
+
+    def test_html_grezzo_e_immagini_restano_spenti_e_i_link_si_rimontano(self):
+        js = (self.D / "orchestratore.js").read_text(encoding="utf-8")
+        for pezzo in ("html: false", ".disable('image')", "noopener noreferrer", "/^https?:\\/\\//i"):
+            self.assertIn(pezzo, js)
+        self.assertNotIn("innerHTML", js)  # il risultato entra nella pagina solo come nodi già filtrati
+
+
 class Avvia(Base):
     def setUp(self):
         super().setUp()
@@ -265,6 +287,7 @@ class Avvia(Base):
         self.repo_dir.mkdir()
         self.elenco = {"p/r": self.repo_dir}
         self.chiamate, self.lanci, self.aperture = [], [], []
+        self.risposta = None  # l'uscita di `chiedi` quando la decisione è «risposta»
         self.decisione = dict(DECISIONE)
         self.avvii = self.dir / "avvii"
         self.t = 100.0
@@ -275,7 +298,7 @@ class Avvia(Base):
         if "--solo-classifica" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(self.decisione), stderr="")
         self.aperture.append((cmd, kw))
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(self.risposta) if self.risposta is not None else "", stderr="")
 
     def lancia(self, cmd, **kw):
         self.lanci.append((cmd, kw))
@@ -283,6 +306,36 @@ class Avvia(Base):
     def vai(self, richiesta="rinomina x", repo="p/r", **kw):
         return orch.avvia(self.vault, richiesta, repo, self.elenco, run=self.finto, lancia=self.lancia, cartella_avvii=self.avvii,
                           adesso=lambda: self.t, sistema=kw.pop("sistema", "darwin"), **kw)
+
+    def domanda(self, **risposta):
+        self.decisione = {**DECISIONE, "tipo": "ricerca", "livello": "basso", "esecutore": "risposta", "modello": "openrouter/m"}
+        self.risposta = {"esito": "risposta", "testo": "FHIR è uno standard HL7.", "fonti": ["https://hl7.org/fhir"], **risposta}
+
+    def test_una_domanda_semplice_torna_con_testo_e_fonti_senza_lanciare_un_agente(self):
+        self.domanda()
+        r = self.vai("cos'è FHIR")
+        self.assertEqual((r["ok"], r["esecutore"], r["testo"], r["fonti"], r["livello"]), (True, "risposta", "FHIR è uno standard HL7.", ["https://hl7.org/fhir"], "basso"))
+        self.assertEqual(self.lanci, [])  # niente Paseo
+        cmd, kw = self.aperture[0]  # ...e niente terminale: l'unica chiamata è `chiedi`, con la scelta già presa e un tempo più lungo
+        self.assertEqual((cmd[cmd.index("--tipo") + 1], cmd[cmd.index("--livello") + 1], kw["timeout"]), ("ricerca", "basso", orch.TIMEOUT_RISPOSTA))
+        self.assertEqual(len(self.aperture), 1)
+
+    def test_le_fonti_non_http_si_scartano_e_il_testo_ha_un_tetto(self):
+        self.domanda(fonti=["javascript:alert(1)", "https://a.it", 5, "ftp://x"], testo="x" * (orch.MASSIMO_TESTO + 50))
+        r = self.vai("cos'è FHIR")
+        self.assertEqual((r["fonti"], len(r["testo"])), (["https://a.it"], orch.MASSIMO_TESTO))
+
+    def test_una_risposta_senza_testo_e_un_errore(self):
+        self.domanda(testo=None)
+        with self.assertRaises(orch.OrchestratoreErrore) as c:
+            self.vai("cos'è FHIR")
+        self.assertEqual(c.exception.codice, "uscita")
+
+    def test_una_domanda_fuori_da_macos_non_chiama_niente(self):
+        self.domanda()
+        with self.assertRaises(NotImplementedError):
+            self.vai("cos'è FHIR", sistema="linux")
+        self.assertEqual(self.chiamate, [])
 
     def test_il_testo_arriva_intatto_come_argomento(self):
         strano = "rinomina \"a\" «b» $(touch /tmp/x-orch2) `ls`\nriga due"

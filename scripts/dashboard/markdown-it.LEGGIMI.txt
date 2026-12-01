@@ -1,0 +1,4 @@
+markdown-it 15.0.3 (MIT), file standalone dist/browser/markdown-it.umd.min.js del pacchetto npm.
+Fonte: https://github.com/markdown-it/markdown-it  |  sha256 del file: 391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e
+Scansione SkillSpector 2026-12-01: LOW, punteggio 10 (falsi allarmi: intervalli di versione in package.json, testo MIT).
+Si usa solo con html:false, immagini disattivate e link http/https (vedi orchestratore.js). Per aggiornare: nuova scansione, poi sostituire il file.
