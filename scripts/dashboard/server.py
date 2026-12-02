@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dashboard locale del second brain: inbox, radar, progetti e job launchd.
 
-Uso: scripts/dashboard/server.py [porta]   (default 8766, ascolta solo su 127.0.0.1)
+Uso: scripts/dashboard/server.py [porta]   (default 8765, ascolta solo su 127.0.0.1)
 Ogni dato viene letto dai file del vault a ogni richiesta. Scrive solo le caselle di docs/piano.md
 e docs/scadenze.md (imposta_stato), le voci nuove di docs/piano.md (aggiungi_voce), i voti sulle scartate del radar in radar/feedback.jsonl (vota_scartata)
 e avvia le azioni previste (avvia).
@@ -55,7 +55,7 @@ BLOCCO_RICHIESTE = threading.Lock()  # una scrittura alla volta sul file delle r
 BLOCCO_PIANO = threading.Lock()  # lettura, modifica e scrittura di piano.md e scadenze.md: due clic veloci sono due thread
 BLOCCO_ORCHESTRATORE = threading.Lock()  # un cambio alle impostazioni dell'orchestratore alla volta
 BLOCCO_CONFIG = threading.Lock()  # un solo cambio alla volta ai file globali di Claude
-PORTA = 8766
+PORTA = 8765
 HOST_OK = {"127.0.0.1:%d" % PORTA, "localhost:%d" % PORTA}
 JOB = ["morning", "chiusura", "pulizia", "ollama"]
 RIGA_PROGETTO = re.compile(r"^\| \[\[projects/([^/\\|]+)/STATE")

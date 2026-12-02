@@ -85,7 +85,7 @@ class Avvio(unittest.TestCase):
         rc, out = self.vai()
         self.assertEqual(rc, 0)
         self.assertEqual(self.nomi(), ["aggiorna-oggi.py", "git", "attivita-progetti.py", "chiudi-giornata.py", "morning.py", "open"])
-        self.assertIn("dashboard aperta su http://127.0.0.1:8766/", out)
+        self.assertIn("dashboard aperta su http://127.0.0.1:8765/", out)
         self.assertIn("da chiudere: modifiche non committate", self.log.read_text(encoding="utf-8"))
 
     def test_gli_script_figli_scrivono_in_utf8_anche_su_windows(self):
