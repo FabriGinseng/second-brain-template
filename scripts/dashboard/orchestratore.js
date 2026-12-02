@@ -187,7 +187,7 @@
   }
 
   const ESITI = { verde: 'riuscita', da_rivedere: 'da rivedere', rosso: 'fallita', manomesso: 'fermata (manomissione)', errore: 'errore',
-    avviato: 'avviata in Claude Code', 'in sessione': 'in questa sessione', 'in corso': 'in corso', 'non lanciata': 'solo classificata', a_fabrizio: 'tornata a te',
+    avviato: 'avviata in Claude Code', 'in sessione': 'in questa sessione', 'in corso': 'in corso', 'non lanciata': 'solo classificata', a_utente: 'tornata a te',
     risposta: 'risposta data', rifiutato: 'non partita' };
 
   // Dove è andata la richiesta: harness (ciò che esegue), agente (chi lavora dentro), modello, esito. Chi non è stata lanciata non ha nulla di tutto questo.

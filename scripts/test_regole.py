@@ -6,6 +6,7 @@ regole mancanti o malformate); di solito è .claude/hooks del repo. Home e radic
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,7 @@ NEGA = [
     "git push --force", "git push -f", "git push origin +main", "git -C . push --force-with-lease", "git push --force-with-lease=main",
     "sh -c 'git push -f'", "rtk git push --force", "git reset --hard", "git reset --hard HEAD~1", "git clean -fd",
     "git rebase -i HEAD~3", "git rebase main", "git filter-branch --all", "git filter-repo --path x", "git commit --amend",
+    'git commit -m "fix: corregge il bug"', 'git commit -am "feat: aggiunge la trama"',
     "git commit -an -m x", "git commit --no-verif -m x", "git commit --no-verify -m x", "git commit -m x -n",
     "git -c core.hooksPath=/dev/null commit -m x", "git config core.hooksPath /dev/null",
     # dai test del vecchio no_bypass.py
@@ -235,9 +237,32 @@ class Percorsi(Base):
         self.vault()
         regole = json.loads((HOOKS / "regole.json").read_text(encoding="utf-8"))["regole"]
         visti = {self.decisione(modifica(p))[:2] for p in ("~/.claude/settings.json", ".claude/hooks/x.py", "scripts/verify", "~/.claude/hooks/x")}
+        visti.add(self.decisione(readme("Questa è una app per il club"))[:2])
+        visti = {(a, re.sub(r" \([^()]*\)$", "", m)) for a, m in visti}  # readme-inglese appends the words found
         for r in regole:
             if "percorsi" in r:
                 self.assertIn((r["azione"], r["motivo"]), visti, r)
+
+
+def readme(testo, percorso="README.md"):
+    return {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": percorso, "content": testo}}
+
+
+class Inglese(Base):
+    """Commit messages and README files are English only (regole.json: commit-inglese, readme-inglese)."""
+
+    def test_commit(self):
+        for c in ('git commit -m "fix: corregge il bug"', 'git commit -am "feat: aggiunge la trama"', "git commit --message='chore: il piano'"):
+            self.assertEqual(self.decisione(bash(c))[0], "nega", c)
+        for c in ('git commit -m "fix: per-request cache"', 'git commit -m "feat: add plot" -m "Co-Authored-By: Il Bot <x@y.z>"',
+                  "git commit -m 'docs: explain `il` flag'", "git status"):
+            self.assertEqual(self.decisione(bash(c))[0], "", c)
+
+    def test_readme(self):
+        self.assertEqual(self.decisione(readme("# App\nQuesta è una app per il club"))[0], "nega")
+        self.assertEqual(self.decisione(readme("Il club", "docs/readme.md"))[0], "nega")
+        self.assertEqual(self.decisione(readme("# App\nA book club app"))[0], "")
+        self.assertEqual(self.decisione(readme("Il club", "docs/note.md"))[0], "")
 
 
 class Registro(Base):

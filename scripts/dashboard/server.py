@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dashboard locale del second brain: inbox, radar, progetti e job launchd.
 
-Uso: scripts/dashboard/server.py [porta]   (default 8765, ascolta solo su 127.0.0.1)
+Uso: scripts/dashboard/server.py [porta]   (default 8766, ascolta solo su 127.0.0.1)
 Ogni dato viene letto dai file del vault a ogni richiesta. Scrive solo le caselle di docs/piano.md
 e docs/scadenze.md (imposta_stato), le voci nuove di docs/piano.md (aggiungi_voce), i voti sulle scartate del radar in radar/feedback.jsonl (vota_scartata)
 e avvia le azioni previste (avvia).
@@ -55,7 +55,7 @@ BLOCCO_RICHIESTE = threading.Lock()  # una scrittura alla volta sul file delle r
 BLOCCO_PIANO = threading.Lock()  # lettura, modifica e scrittura di piano.md e scadenze.md: due clic veloci sono due thread
 BLOCCO_ORCHESTRATORE = threading.Lock()  # un cambio alle impostazioni dell'orchestratore alla volta
 BLOCCO_CONFIG = threading.Lock()  # un solo cambio alla volta ai file globali di Claude
-PORTA = 8765
+PORTA = 8766
 HOST_OK = {"127.0.0.1:%d" % PORTA, "localhost:%d" % PORTA}
 JOB = ["morning", "chiusura", "pulizia", "ollama"]
 RIGA_PROGETTO = re.compile(r"^\| \[\[projects/([^/\\|]+)/STATE")
@@ -2129,6 +2129,7 @@ STATICI = {"/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
            "/mappa.js": ("mappa.js", "text/javascript; charset=utf-8"),
            "/componenti.js": ("componenti.js", "text/javascript; charset=utf-8"),
            "/orchestratore.js": ("orchestratore.js", "text/javascript; charset=utf-8"),
+           "/costi.js": ("costi.js", "text/javascript; charset=utf-8"),
            "/markdown-it.min.js": ("markdown-it.min.js", "text/javascript; charset=utf-8"),
            "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8")}
 
@@ -2512,6 +2513,15 @@ class Gestore(BaseHTTPRequestHandler):
     def _errore(self, codice, messaggio):
         self._json({"errore": messaggio}, codice)
 
+    def _orchestratore_statistiche(self):
+        """Costi dello smistatore: i giorni vengono da una lista fissa, mai da testo libero."""
+        try:
+            giorni = orchestratore_modulo.giorni_da_query(self.path.partition("?")[2])
+        except ValueError:
+            self._errore(400, "giorni")
+            return
+        self._json(orchestratore_modulo.dati_statistiche(VAULT, giorni))
+
     def _orchestratore_config(self):
         """Cambi alle impostazioni dell'orchestratore: la richiesta passa per config_argv (tabella fissa) e poi per lo smistatore."""
         try:
@@ -2601,6 +2611,8 @@ class Gestore(BaseHTTPRequestHandler):
         elif percorso in STATICI:
             nome, tipo = STATICI[percorso]
             self._invia((HERE / nome).read_bytes(), tipo)
+        elif percorso == "/api/orchestratore/statistiche":
+            self._orchestratore_statistiche()
         elif percorso in ROTTE_JSON:
             self._json(ROTTE_JSON[percorso]())
         elif percorso.startswith("/api/post/immagine/"):

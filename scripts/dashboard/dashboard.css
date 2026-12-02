@@ -321,6 +321,17 @@ progress::-moz-progress-bar { background: var(--muted); border-radius: 999px; }
 #p-ultime .colonna { fill: var(--muted); }
 #p-consumo .colonna { fill: color-mix(in srgb, var(--muted) 50%, var(--surface)); }
 #p-consumo .colonna.ultima { fill: var(--text); }
+/* Scheda Smistatore dei Consumi: stesso grafico a colonne, più il tratto dell'Opus */
+#costi-contenuto .scorri { overflow-x: auto; }
+#costi-contenuto svg { display: block; width: 100%; height: auto; min-width: 560px; }
+#costi-contenuto .griglia { stroke: var(--rule); stroke-width: 1; }
+#costi-contenuto .asse-testo { fill: var(--muted); font: 400 11px var(--font); }
+#costi-contenuto .asse-testo.valore { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+#costi-contenuto .colonna { fill: color-mix(in srgb, var(--muted) 50%, var(--surface)); }
+#costi-contenuto .colonna.ultima { fill: var(--text); }
+#costi-contenuto .segno-opus { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+#costi-periodo { margin: 0 0 var(--gap); }
+#costi-contenuto .sub.errore { color: var(--negative); }
 @media (max-width: 520px) { .riga-barra { grid-template-columns: 70px minmax(0, 1fr) 40px; } .giorni, .estremi { margin-left: 82px; } .finestre { grid-template-columns: minmax(0, 1fr); } }
 
 

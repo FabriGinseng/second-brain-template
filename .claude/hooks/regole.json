@@ -19,6 +19,11 @@
     {"id": "hookspath-config", "azione": "nega", "comando": ["git", "config"], "e_argomento": "(?i)^core\\.hookspath$", "e_almeno_argomenti": 2, "tranne_argomento": "^scripts/hooks$", "motivo": "cambiare core.hooksPath salta il pre-commit: non lo faccio. Leggerlo (git config core.hooksPath) è ammesso."},
     {"id": "hookspath-unset", "azione": "nega", "comando": ["git", "config"], "se_opzione": ["--unset", "--unset-all"], "e_argomento": "(?i)^core\\.hookspath$", "motivo": "togliere core.hooksPath spegne il pre-commit: non lo faccio."},
 
+    {"id": "commit-inglese", "azione": "nega", "comando": ["git", "commit"], "inglese": "messaggio",
+     "motivo": "i messaggi di commit sono sempre in inglese, mai in italiano: riscrivilo in inglese."},
+    {"id": "readme-inglese", "azione": "nega", "percorsi": ["README*"], "inglese": "contenuto",
+     "motivo": "il README è sempre in inglese, mai in italiano: scrivilo in inglese."},
+
     {"id": "push", "azione": "chiedi", "comando": ["git", "push"], "motivo": "push: esce dal computer, serve la conferma dell'utente."},
     {"id": "pr-create", "azione": "chiedi", "comando": ["gh", "pr", "create"], "motivo": "apre una PR: serve la conferma dell'utente."},
     {"id": "pr-merge", "azione": "chiedi", "comando": ["gh", "pr", "merge"], "motivo": "merge di una PR: serve la conferma dell'utente."},

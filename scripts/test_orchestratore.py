@@ -214,6 +214,30 @@ echo '{"valori": {}, "origine": {}}'
             finally:
                 e.close()
 
+    def get(self, percorso):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d%s" % (self.porta, percorso)) as x:
+                return x.status, json.loads(x.read())
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b"null")
+            finally:
+                e.close()
+
+    def test_get_statistiche_lancia_lo_smistatore_con_i_giorni(self):
+        stato, r = self.get("/api/orchestratore/statistiche?giorni=90")
+        self.assertEqual((stato, r["attivo"]), (200, True))
+        self.assertEqual(self.annotazioni.read_text().split(), ["statistiche", "--giorni", "90"])
+        self.get("/api/orchestratore/statistiche")
+        self.assertEqual(self.annotazioni.read_text().split(), ["statistiche", "--giorni", "30"])
+
+    def test_get_statistiche_con_giorni_non_validi_e_400_e_non_lancia(self):
+        self.annotazioni.write_text("intatto")
+        for q in ("giorni=5", "giorni=abc", "giorni=7&giorni=30"):
+            stato, r = self.get("/api/orchestratore/statistiche?" + q)
+            self.assertEqual((stato, r), (400, {"errore": "giorni"}), q)
+        self.assertEqual(self.annotazioni.read_text(), "intatto")
+
     def test_post_senza_x_azione_e_403(self):
         r = urllib.request.Request("http://127.0.0.1:%d/api/orchestratore/config" % self.porta, data=b"{}", method="POST")
         with self.assertRaises(urllib.error.HTTPError) as c:
@@ -512,6 +536,32 @@ class RottaAttivo(Base):
         self.config(f)
         self.assertEqual(server.ROTTE_JSON["/api/orchestratore/attivo"](), {"attivo": True})
         self.assertFalse(marca.exists())  # la scoperta della scheda non aspetta lo smistatore (che può essere lento)
+
+
+class Statistiche(Base):
+    def test_senza_chiave_non_e_attivo(self):
+        self.assertEqual(orch.dati_statistiche(self.vault, 30), {"attivo": False})
+
+    def test_lancia_statistiche_con_i_giorni_e_aggiunge_attivo(self):
+        visti = []
+
+        def run(cmd, **kw):
+            visti.append(cmd[1:])
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"costo_reale": 1.5}', stderr="")
+        self.config(eseguibile(self.dir, "true"))
+        self.assertEqual(orch.dati_statistiche(self.vault, 7, run=run), {"attivo": True, "costo_reale": 1.5})
+        self.assertEqual(visti, [["statistiche", "--giorni", "7"]])
+
+    def test_un_errore_dello_smistatore_da_attivo_con_errore(self):
+        self.config(eseguibile(self.dir, "echo rotto"))
+        self.assertEqual(orch.dati_statistiche(self.vault, 30), {"attivo": True, "errore": "uscita"})
+
+    def test_giorni_dalla_query(self):
+        self.assertEqual(orch.giorni_da_query(""), 30)
+        self.assertEqual([orch.giorni_da_query(f"giorni={g}") for g in (7, 30, 90)], [7, 30, 90])
+        for q in ("giorni=5", "giorni=abc", "giorni=", "giorni=30&giorni=7", "giorni=7;rm", "giorni=-7", "giorni=0"):
+            with self.assertRaises(ValueError, msg=q):
+                orch.giorni_da_query(q)
 
 
 class Rotta(unittest.TestCase):

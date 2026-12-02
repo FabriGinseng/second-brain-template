@@ -1254,8 +1254,8 @@ function renderServizi(lista) {
   pianiServizi(p);
 }
 
-// Consumi: tre schede, una alla volta. Il blocco nascosto dai moduli (hidden) non compare tra le schede.
-const SCHEDE_CONSUMI = [['claude', 'Claude', 'consumi-claude'], ['servizi', 'Servizi', 'consumi-servizi'], ['locale', 'Modello locale', 'consumi-locale']];
+// Consumi: quattro schede (la quarta solo con lo smistatore collegato), una alla volta. Il blocco nascosto dai moduli (hidden) non compare tra le schede.
+const SCHEDE_CONSUMI = [['claude', 'Claude', 'consumi-claude'], ['servizi', 'Servizi', 'consumi-servizi'], ['locale', 'Modello locale', 'consumi-locale'], ['smistatore', 'Smistatore', 'consumi-smistatore']];
 let schedaConsumi = 'claude';
 const datiConsumi = { servizi: null, claude: null };
 const SOGLIA_CLAUDE = 70;  // la stessa soglia d'azione dei servizi senza una propria («si agisce al 70%»)
@@ -1266,6 +1266,7 @@ function mostraSchedaConsumi(id) {
   const voci = schedeConsumi();
   if (!voci.some(v => v[0] === id)) id = voci.length ? voci[0][0] : id;
   schedaConsumi = id;
+  if (id === 'smistatore' && window.Costi) window.Costi.carica();
   for (const [nome, , blocco] of SCHEDE_CONSUMI) $(blocco).classList.toggle('fuori', nome !== id);
   const gruppo = $('consumi-schede');
   if (gruppo.children.length !== voci.length) Comp.schede($('consumi-schede'), voci.map(([nome, etichetta]) => ({ id: nome, etichetta })), id, mostraSchedaConsumi, 'Sezioni dei consumi');
@@ -1715,6 +1716,8 @@ const hashIniziale = location.hash.slice(1);
 caricaModuli().then(() => {
   mostra(hashIniziale);
   // La scheda Orchestratore non blocca l'avvio: la voce di menu compare quando la rotta leggera risponde.
+  // Anche la scheda Smistatore dei Consumi compare solo con lo smistatore collegato.
+  if (window.Costi) window.Costi.inizializza().then(ok => { if (ok) mostraSchedaConsumi(schedaConsumi); });
   if (window.Orchestratore) window.Orchestratore.inizializza().then(ok => { if (ok && hashIniziale === 'orchestratore') mostra('orchestratore'); });
   if (hashIniziale === 'bozze' && ammessa('post')) mostraSchedaPost('bozze');
   if (ammessa('post')) aggiornaBadgePost();

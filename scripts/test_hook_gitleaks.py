@@ -31,7 +31,7 @@ class HookGitleaks(unittest.TestCase):
     def commit(self, nome, testo):
         (self.repo / nome).write_text(testo, encoding="utf-8")
         git(self.repo, "add", nome)
-        return git(self.repo, "commit", "-q", "-m", "prova")
+        return git(self.repo, "commit", "-q", "-m", "test")
 
     def test_segreto_finto_blocca_il_commit(self):
         finto = "ghp_" + "".join(random.SystemRandom().choices(string.ascii_letters + string.digits, k=36))  # costruito qui, mai nel file
@@ -53,7 +53,7 @@ class HookGitleaks(unittest.TestCase):
     def test_verify_che_fallisce_blocca_il_commit(self):
         self.scrivi("scripts/verify", "import sys\nprint('STATE troppo lungo')\nsys.exit(1)\n")
         self.scrivi("nota.md", "# Ciao\n")
-        r = git(self.repo, "commit", "-q", "-m", "prova")
+        r = git(self.repo, "commit", "-q", "-m", "test")
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("scripts/verify", r.stdout + r.stderr)
         self.assertIn("STATE troppo lungo", r.stdout + r.stderr)  # il motivo si legge, non solo l'esito
@@ -61,7 +61,7 @@ class HookGitleaks(unittest.TestCase):
     def test_verify_che_passa_lascia_passare(self):
         self.scrivi("scripts/verify", "print('OK')\n")
         self.scrivi("nota.md", "# Ciao\n")
-        r = git(self.repo, "commit", "-q", "-m", "prova")
+        r = git(self.repo, "commit", "-q", "-m", "test")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_i_test_girano_solo_se_il_commit_tocca_il_codice(self):
@@ -70,7 +70,7 @@ class HookGitleaks(unittest.TestCase):
         self.scrivi("scripts/test_falso.py", "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('rosso')\n")
         git(self.repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "base")
         self.scrivi("daily/oggi.md", "# oggi\n")
-        r = git(self.repo, "commit", "-q", "-m", "solo note")
+        r = git(self.repo, "commit", "-q", "-m", "notes only")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.scrivi("scripts/modulo.py", "x = 1\n")
         r = git(self.repo, "commit", "-q", "-m", "codice")

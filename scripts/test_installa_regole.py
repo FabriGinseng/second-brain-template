@@ -27,6 +27,7 @@ class Installa(unittest.TestCase):
         self.home.mkdir()
         (self.sorgente / "regole.py").write_text("print('hook')\n", encoding="utf-8")
         (self.sorgente / "regole.json").write_text('{"regole": []}\n', encoding="utf-8")
+        (self.sorgente / "inglese.py").write_text("print('git hook')\n", encoding="utf-8")
         self.settings = self.home / ".claude" / "settings.json"
 
     def tearDown(self):
@@ -40,7 +41,7 @@ class Installa(unittest.TestCase):
         self.assertTrue(ir.installa(self.sorgente, self.home, applica=False))  # c'è qualcosa da fare
         self.assertFalse(self.settings.exists())  # senza applica non scrive
         ir.installa(self.sorgente, self.home, applica=True)
-        for nome in ("regole.py", "regole.json"):
+        for nome in ("regole.py", "regole.json", "inglese.py"):
             self.assertEqual((self.home / ".claude" / "hooks" / nome).read_bytes(), (self.sorgente / nome).read_bytes())
         voce = self.voci_regole()
         self.assertEqual(len(voce), 1)

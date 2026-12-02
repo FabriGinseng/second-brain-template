@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installa l'hook delle regole (ADR-012) per l'utente: copia .claude/hooks/regole.py e regole.json in ~/.claude/hooks/
+"""Installa l'hook delle regole (ADR-012) per l'utente: copia .claude/hooks/regole.py, regole.json e inglese.py (git hook dell'inglese) in ~/.claude/hooks/
 e lo registra in ~/.claude/settings.json (PreToolUse), così vale in ogni repo. Gli altri hook e chiavi restano come sono.
 
   python3 scripts/installa-regole.py              mostra cosa cambierebbe e chiede [s/N]
@@ -15,7 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
-FILE = ("regole.py", "regole.json")
+FILE = ("regole.py", "regole.json", "inglese.py")
 MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit"
 SORGENTE = Path(__file__).resolve().parent.parent / ".claude" / "hooks"
 

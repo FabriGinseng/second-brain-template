@@ -158,7 +158,7 @@ class ConfiniTest(unittest.TestCase):
         self.repo = Path(self._tmp.name) / "repo"
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "segreto del cliente")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "client secret")
 
     def stato(self, nome, *repo):
         f = self.vault / "projects" / nome / "STATE.md"
@@ -201,7 +201,7 @@ class ConfiniTest(unittest.TestCase):
         with senza_rete(ap.percorsi), mock.patch.object(ap, "_git", side_effect=solo_locale):
             codice, out, err = self.esegui()
         self.assertEqual(codice, 0)
-        self.assertIn("segreto del cliente", out)
+        self.assertIn("client secret", out)
         self.assertEqual(err.count("non su un disco di questo computer"), len(RIGHE_DI_RETE))
 
 

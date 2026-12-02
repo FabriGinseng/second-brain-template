@@ -99,7 +99,7 @@ class PagineDeiModuliTest(unittest.TestCase):
             self.assertEqual(voci[v], "", v)  # le pagine di base non dipendono da un modulo
         # in Consumi si nascondono le sezioni dei moduli, non la pagina
         sezioni = dict(re.findall(r'id="(consumi-(?!vista|dato|schede)\w+)"(?: data-modulo="([\w ]+)")?', HTML))
-        self.assertEqual(sezioni, {"consumi-servizi": "servizi", "consumi-claude": "", "consumi-locale": "radar assistente"})
+        self.assertEqual(sezioni, {"consumi-servizi": "servizi", "consumi-claude": "", "consumi-locale": "radar assistente", "consumi-smistatore": ""})  # smistatore: la scheda sta nascosta finché config.json non ha la chiave
         voci.update({k: v for k, v in sezioni.items() if v})
         nomi = set(server.MODULI_NOTI)
         for m in " ".join(voci.values()).split():

@@ -11,6 +11,7 @@ Ogni nega e ogni chiedi lascia una riga nel registro dei blocchi (ADR-015): data
 da regole.json, mai dal comando: nel registro non entrano comandi, argomenti o percorsi. Se il registro non si può
 scrivere la decisione resta quella.
 """
+import fnmatch
 import json
 import os
 import re
@@ -42,12 +43,52 @@ CON_VALORE = {  # opzioni che si mangiano l'argomento successivo
 GIT_CON_VALORE = {"-C", "-c", "--git-dir", "--work-tree", "--exec-path", "--namespace", "--config-env", "--super-prefix"}
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.S | re.M)
 CHIAVI = {"id", "azione", "motivo", "comando", "percorsi", "solo_vault", "se_opzione", "se_argomento", "se_config", "tranne_opzione",
-          "tranne_argomento", "e_argomento", "e_almeno_argomenti"}
+          "tranne_argomento", "e_argomento", "e_almeno_argomenti", "inglese"}
 FORZA = {"": 0, "chiedi": 1, "nega": 2}
 NOME = re.compile(r"[a-z0-9][a-z0-9-]*")
 NESSUNO = ("", "", "")  # (azione, motivo, nome della regola)
 REGISTRO = "second-brain-regole.log"  # con questo nome lo ruota scripts/ruota-log.py, come gli altri log
 ERRORE_INTERNO = "errore-interno"
+
+
+# English-only commits and READMEs: Italian words that are not English words ("per", "come", "a" are left out). Inline, not
+# imported: regole.py is copied alone and must fail closed. The git hooks (inglese.py) import these from here.
+MOTS = set("""il lo gli le dei del della delle dello nel nella nelle negli nei sul sulla sono siamo anche che con una uno non
+più piu però pero quando dopo prima mai ancora perché perche questo questa questi queste quello quella invece oppure
+dove tutti tutte ogni sempre solo dalla dalle dagli dai degli allo alla alle agli nostro nostra nostri vostro
+aggiunge aggiungi aggiunta aggiunto corregge correggi correzione rimuove rimuovi rimosso sposta sistema sistemato
+aggiorna aggiornato aggiornamento modifiche cambia cambiato elimina eliminato crea creato usa usato mostra mostrato
+risolve risolto sistemare gestione pagina pagine utente utenti libro libri lettura prova prove sicurezza accesso
+eliminazione ritorno esempio documentazione istruzioni avvio configurazione""".split())
+CODICE = re.compile(r"```.*?```|`[^`\n]*`|https?://\S+|\S+@\S+|^Co-Authored-By:.*$", re.S | re.M | re.I)
+PAROLA = re.compile(r"[A-Za-zÀ-ÿ']+(?:-[A-Za-zÀ-ÿ']+)*")
+ACCENTATE = re.compile(r"\b(è|é|già|più|perché|così|può|là|cioè|città|qualità)\b", re.I)
+
+
+def parole_italiane(testo):
+    testo = CODICE.sub(" ", testo)
+    trovate = {p.lower() for p in PAROLA.findall(testo) if p.lower() in MOTS}
+    return sorted(trovate | {m.group(0).lower() for m in ACCENTATE.finditer(testo)})
+
+
+def italiano(testo):
+    return bool(parole_italiane(testo))
+
+
+def messaggi(args):
+    """The text given to `git commit` with -m / --message (also -mTEXT and --message=TEXT), joined."""
+    out, atteso = [], False
+    for a in args:
+        if atteso:
+            out.append(a)
+            atteso = False
+        elif a == "--message" or re.fullmatch(r"-[A-Za-z]*m", a):  # -m, and -am / -sm with the text in the next argument
+            atteso = True
+        elif a.startswith("--message="):
+            out.append(a[10:])
+        elif re.match(r"-[A-Za-z]*m.+", a) and not a.startswith("--"):
+            out.append(a[a.index("m") + 1:])
+    return "\n".join(out)
 
 
 def carica_regole(percorso):
@@ -64,6 +105,8 @@ def carica_regole(percorso):
             raise ValueError("id non valido (lettere minuscole, cifre e trattini): %r" % (r,))
         if "e_almeno_argomenti" in r and not (type(r["e_almeno_argomenti"]) is int and r["e_almeno_argomenti"] >= 1):
             raise ValueError("e_almeno_argomenti vuole un numero intero da 1 in su: %r" % (r,))
+        if "inglese" in r and r["inglese"] not in ("messaggio", "contenuto"):
+            raise ValueError("inglese vale 'messaggio' (git commit -m) o 'contenuto' (file scritti): %r" % (r,))
         for chiave in ("se_argomento", "se_config", "tranne_argomento", "e_argomento"):
             if chiave in r:
                 re.compile(r[chiave])
@@ -301,7 +344,7 @@ def valuta_percorso(percorso, regole, radice, home, cartella=None):
     vault = (radice / ".claude" / "hooks" / "regole.json").is_file()
     migliore = NESSUNO
     for posizione, r in enumerate(regole):
-        if "percorsi" not in r or (r.get("solo_vault") and not vault):
+        if "percorsi" not in r or "inglese" in r or (r.get("solo_vault") and not vault):
             continue
         for modello in r["percorsi"]:
             cartella = modello.endswith("/**")
@@ -339,6 +382,10 @@ def valuta_argv(argv, regole, config=()):
             continue
         if len(posizionali) < r.get("e_almeno_argomenti", 0):
             continue
+        if r.get("inglese") == "messaggio":  # the rule fires only when the -m text holds Italian
+            if italiano(messaggi(args)) and FORZA[r["azione"]] > FORZA[migliore[0]]:
+                migliore = (r["azione"], r["motivo"], nome_di(r, posizione))
+            continue
         condizioni = [k for k in ("se_opzione", "se_argomento", "se_config") if k in r]
         vale = not condizioni or (
             any(_opzione(a, o) for a in args for o in r.get("se_opzione", []))
@@ -346,6 +393,18 @@ def valuta_argv(argv, regole, config=()):
             or ("se_config" in r and any(re.search(r["se_config"], c) for c in config)))
         if vale and FORZA[r["azione"]] > FORZA[migliore[0]]:
             migliore = (r["azione"], r["motivo"], nome_di(r, posizione))
+    return migliore
+
+
+def valuta_contenuto(dati, regole):
+    """Edit/Write of a file named by an 'inglese: contenuto' rule: nega if the text being written holds Italian."""
+    percorso = dati.get("file_path") or ""
+    testo = "\n".join(str(x) for x in [dati.get("content"), dati.get("new_string")] + [e.get("new_string") for e in dati.get("edits") or []] if x)
+    migliore = NESSUNO
+    for posizione, r in enumerate(regole):
+        if r.get("inglese") == "contenuto" and any(fnmatch.fnmatch(Path(percorso).name.casefold(), m.casefold()) for m in r["percorsi"]) \
+                and italiano(testo) and FORZA[r["azione"]] > FORZA[migliore[0]]:
+            migliore = (r["azione"], r["motivo"] + " (" + ", ".join(parole_italiane(testo)[:5]) + ")", nome_di(r, posizione))
     return migliore
 
 
@@ -365,7 +424,7 @@ def decidi(evento, regole, radice, home):
     elif strumento in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         percorso = dati.get("file_path") or dati.get("notebook_path")
         if percorso:
-            esito = valuta_percorso(percorso, regole, radice, home)
+            esito = _piu_forte(valuta_percorso(percorso, regole, radice, home), valuta_contenuto(dati, regole))
     return esito
 
 

@@ -19,7 +19,7 @@ import percorsi  # noqa: E402
 
 VAULT = Path(__file__).resolve().parent.parent
 LOG = percorsi.cartella_log() / "second-brain-avvio.log"
-DASHBOARD = "http://127.0.0.1:8765/"
+DASHBOARD = "http://127.0.0.1:8766/"
 APRI = {"darwin": ["open"], "win32": ["cmd", "/c", "start", ""]}.get(sys.platform, ["xdg-open"])  # il comando che apre un indirizzo
 
 

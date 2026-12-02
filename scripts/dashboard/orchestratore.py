@@ -72,6 +72,29 @@ def dati(vault, run=subprocess.run, repo=lambda: {}):
         return {"attivo": True, "errore": e.codice}
 
 
+GIORNI_STATISTICHE = (7, 30, 90)  # i soli periodi del selettore: il browser non sceglie un numero libero
+
+
+def giorni_da_query(query):
+    """I giorni di `?giorni=N`: assente vale 30; un valore fuori da 7, 30, 90 (o ripetuto) è ValueError("giorni")."""
+    valori = [v.partition("=")[2] for v in query.split("&") if v.partition("=")[0] == "giorni"]
+    if not valori:
+        return 30
+    if len(valori) != 1 or valori[0] not in {str(g) for g in GIORNI_STATISTICHE}:
+        raise ValueError("giorni")
+    return int(valori[0])
+
+
+def dati_statistiche(vault, giorni, run=subprocess.run):
+    """Il JSON di `smistatore statistiche --giorni N` per la scheda Costi, con `attivo`; mai un'eccezione."""
+    if percorso_smistatore(vault) is None:
+        return {"attivo": False}
+    try:
+        return {"attivo": True, **chiama(vault, ["statistiche", "--giorni", str(giorni)], run)}
+    except OrchestratoreErrore as e:
+        return {"attivo": True, "errore": e.codice}
+
+
 # azione -> (parole del comando, campi posizionali in ordine, {campo facoltativo: opzione}). I repo riservati NON ci sono:
 # si cambiano solo dal terminale, così una pagina non può togliere la protezione.
 AZIONI = {

@@ -817,6 +817,52 @@ class GraficiConsumi(unittest.TestCase):
         self.assertGreaterEqual(float(m.group(1)), 11)
 
 
+class SchedaCosti(unittest.TestCase):
+    """La scheda Smistatore dei Consumi: nasce nascosta (compare solo con la chiave «smistatore»), il file è servito e non costruisce HTML da stringhe."""
+
+    def setUp(self):
+        self.js = (D / "costi.js").read_text(encoding="utf-8")
+        self.html = (D / "index.html").read_text(encoding="utf-8")
+        self.css = (D / "dashboard.css").read_text(encoding="utf-8")
+        self.server = (D / "server.py").read_text(encoding="utf-8")
+
+    def test_la_scheda_parte_nascosta_ed_e_tra_le_schede_dei_consumi(self):
+        self.assertIn('id="consumi-smistatore" hidden', self.html)
+        self.assertIn("['smistatore', 'Smistatore', 'consumi-smistatore']", (D / "dashboard.js").read_text(encoding="utf-8"))
+        self.assertIn('src="/costi.js"', self.html)
+
+    def test_il_file_e_servito(self):
+        self.assertIn('"/costi.js": ("costi.js", "text/javascript; charset=utf-8")', self.server)
+
+    def test_nessun_innerhtml_e_nessun_percorso_personale(self):
+        for vietato in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "/Users" + "/", "/home/"):
+            self.assertNotIn(vietato, self.js)
+
+    def test_ogni_id_usato_esiste_in_index_html(self):
+        usati = set(re.findall(r"""(?:getElementById|\$)\(\s*['"]([\w-]+)['"]""", self.js))
+        self.assertTrue(usati)
+        for i in usati:
+            self.assertIn('id="%s"' % i, self.html, i)
+
+    def test_le_rotte_chiamate_esistono_nel_server(self):
+        rotte = set(re.findall(r"""'(/api/orchestratore[\w/]*)['?]""", self.js))
+        self.assertEqual(rotte, {"/api/orchestratore/attivo", "/api/orchestratore/statistiche"})
+        for rotta in rotte:
+            self.assertIn('"%s"' % rotta, self.server, rotta)
+
+    def test_il_grafico_sul_telefono_scorre_invece_di_rimpicciolirsi(self):
+        self.assertIn("#costi-contenuto svg { display: block; width: 100%; height: auto; min-width: 560px; }", self.css)
+        self.assertIn("#costi-contenuto .scorri { overflow-x: auto; }", self.css)
+
+    def test_il_tetto_mensile_e_20_dollari_e_conta_solo_se_il_periodo_copre_il_mese(self):
+        self.assertIn("const TETTO_MENSILE = 20;", self.js)
+        self.assertIn("g.length < Number(ultimo.slice(8))", self.js)  # il mese in corso è tutto compreso solo se i giorni scelti arrivano al primo del mese
+        self.assertIn("Tetto superato.", self.js)
+
+    def test_un_costo_sotto_il_centesimo_non_si_scrive_zero(self):
+        self.assertIn("meno di 0,01", self.js)
+
+
 class SchedaOrchestratore(unittest.TestCase):
     """La scheda Orchestratore: il menu parte nascosto (compare solo con la chiave «smistatore»), il file JS è servito e non costruisce HTML da stringhe."""
 
@@ -846,7 +892,7 @@ class SchedaOrchestratore(unittest.TestCase):
     def test_nessun_percorso_personale(self):
         for nome in ("orchestratore.js", "orchestratore.py", "index.html"):
             testo = (D / nome).read_text(encoding="utf-8")
-            for vietato in ("/Users/", "/home/", "C:\\\\Users"):
+            for vietato in ("/Users" + "/", "/home/", "C:\\\\Users"):  # spezzato: test_pubblica cerca il percorso personale nei file del template
                 self.assertNotIn(vietato, testo, nome)
 
     def test_le_rotte_chiamate_esistono_nel_server(self):
