@@ -4,6 +4,9 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+- The dashboard listens on port 8766 instead of 8765 (server, tray on macOS and Windows, `avvio.py`, the `dashboard` job description and the docs). Open http://127.0.0.1:8766; if you start it by hand, nothing else changes.
+
 ### Added
 - `.claude/skills/system-design/`: a system design cheat sheet (approach, scaling ladder, estimation numbers, building blocks, 28 classic designs) written from the notes of *System Design Interview* vol 1-2 in `liquidslr/system-design-notes`. The chapters are not copied (that repo has no license): the skill points to them. Proposed in `kit/lavoro.md`.
 - `/kit [name]` and `kit/lavoro.md`: the plugins and skills to have on a work computer (superpowers, ponytail, owasp-security, playwright, grilling, domain-modeling, codebase-design, to-tickets, and the organization's engineering plugin with Jira and Slack when it exists), installed for your user one at a time. Nothing installs by itself: the command first asks whether the company allows third-party plugins (ADR-002), then for each item shows what it is and what new access it gets, scans it with `scan-before-install` and waits for a yes. `scan-before-install` now ships in `.claude/skills/` and calls `skillspector` from the PATH, so it works on Windows too.

@@ -9,8 +9,8 @@ System.Windows.Forms and System.Drawing, no third-party module.
 Security notes:
 - Every task name and command comes from the fixed lists below; nothing read from the system, the network or the
   menu is ever used to build a task name or a command. Names read back from Task Scheduler only end up in balloon text.
-- The health check talks only to 127.0.0.1:8765, with the system proxy disabled.
-- "Avvia / riavvia" stops a process only when it listens on 127.0.0.1:8765 and its command line names the server.py of
+- The health check talks only to 127.0.0.1:8766, with the system proxy disabled.
+- "Avvia / riavvia" stops a process only when it listens on 127.0.0.1:8766 and its command line names the server.py of
   this vault. The PID read from netstat goes to Get-CimInstance and Stop-Process as an [int], never into a command line.
 
 This file is ASCII only on purpose: PowerShell 5.1 reads a file without a BOM in the ANSI code page.
@@ -27,9 +27,9 @@ $ErrorActionPreference = 'Stop'
 
 $Prefix = 'second-brain'
 # PORTA of server.py: jobs.json passes no other port and config.json has none.
-$DashboardPort = 8765
+$DashboardPort = 8766
 $DashboardUrl = "http://127.0.0.1:$DashboardPort/"
-# Cheapest GET of the dashboard: it reads config.json only. The Host header (127.0.0.1:8765) is the one the server allows.
+# Cheapest GET of the dashboard: it reads config.json only. The Host header (127.0.0.1:8766) is the one the server allows.
 $HealthUrl = "http://127.0.0.1:$DashboardPort/api/moduli"
 # The server.py of this vault: "Avvia / riavvia" stops a process on the dashboard port only if its command line names it.
 $ServerScript = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\dashboard\server.py'))

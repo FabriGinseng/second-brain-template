@@ -26,7 +26,7 @@ You should see: `OK` next to Python, git, Claude Code and the vault rules. Ollam
 
 ## 5. Open the dashboard
 
-`python3 scripts/dashboard/server.py`, then open http://127.0.0.1:8765.
+`python3 scripts/dashboard/server.py`, then open http://127.0.0.1:8766.
 You should see: a page with the example project. Press Ctrl+C in the terminal to stop it. On Linux and Windows the calendar and the job buttons stay empty.
 
 ## 6. Create your first project

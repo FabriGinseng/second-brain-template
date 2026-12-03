@@ -13,7 +13,7 @@
 //   of the dashboard plist in ~/Library/LaunchAgents and accepted only if it matches [A-Za-z0-9-] segments joined by
 //   dots and ends in "second-brain". Nothing read from launchctl, the network or the menu is used to build a label or
 //   a command; launchctl output is only parsed for numbers.
-// - The health check talks only to 127.0.0.1:8765, with no proxy.
+// - The health check talks only to 127.0.0.1:8766, with no proxy.
 // - Notifications go through /usr/bin/osascript with the text passed as argv, never spliced into the script.
 //   (UNUserNotificationCenter needs an app bundle with a bundle id; a bare swiftc binary has none and the call fails.)
 
@@ -34,9 +34,9 @@ let jobPrefix: String = {
         .sorted()
     return found.first(where: { $0 != prefix }) ?? found.first ?? prefix
 }()
-let dashboardURL = URL(string: "http://127.0.0.1:8765/")!
-// Cheapest GET of the dashboard (reads config.json only). URLSession sends Host 127.0.0.1:8765, which the server allows.
-let healthURL = URL(string: "http://127.0.0.1:8765/api/moduli")!
+let dashboardURL = URL(string: "http://127.0.0.1:8766/")!
+// Cheapest GET of the dashboard (reads config.json only). URLSession sends Host 127.0.0.1:8766, which the server allows.
+let healthURL = URL(string: "http://127.0.0.1:8766/api/moduli")!
 let pollSeconds: TimeInterval = 30
 // Fixed allowlist of the "Avvia job" menu: each group runs in order (feed first, radar once feed has ended).
 let jobGroups: [[String]] = [["morning"], ["feed", "radar"], ["chiusura"], ["bozze"], ["pulizia"]]

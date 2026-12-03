@@ -95,7 +95,7 @@
     "time": "18:00"
   },
   "dashboard": {
-    "description": "keeps the local dashboard running on 127.0.0.1:8765",
+    "description": "keeps the local dashboard running on 127.0.0.1:8766",
     "command": [
       "{python}",
       "-I",
