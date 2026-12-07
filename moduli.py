@@ -5,6 +5,7 @@ A module is a folder `modules/<id>/module.json`. It declares its questions and a
 Used by setup.py; has no side effects until `applica` is called.
 """
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -104,6 +105,36 @@ def valida_cartella(nome):
     if len(base) < 5 or base.lower() in GENERICI:
         raise ValueError("too generic (the block on shell commands would stop every command that contains %r): use a longer, specific name" % base)
     return "/".join(parti)
+
+
+# owner/repo with an optional #ref, as `claude plugin marketplace add` takes it. No spaces and no leading "-": the value becomes one
+# argument of a command (never through a shell), and a "-" in front would read as an option.
+SORGENTE_GITHUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}(?:#|$))[A-Za-z0-9._-]{1,100}(?:#(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._/-]{0,99})?")
+# Control, bidi and zero-width characters, line and paragraph separators, BOM: they can hide what a prompt shows or split a line.
+INVISIBILI = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
+
+
+def cartella_locale(v):
+    """True for a path on a local drive (C:\\... on Windows, /... elsewhere). A UNC or device path (\\\\host\\share, //host,
+    \\\\?\\, \\\\.\\) is refused before it is touched: just checking it would open a network connection and send the user's NTLM hash."""
+    if v.startswith(("\\\\", "//")):
+        return False
+    if os.name == "nt":
+        return bool(re.match(r"[A-Za-z]:[\\/]", v))
+    return v.startswith("/")
+
+
+def valida_sorgente(valore):
+    """The work-settings marketplace source: `owner/repo[#ref]` or the absolute path of a local folder that exists. ValueError otherwise.
+    Called on the wizard answer and again before running a command with it, because config.json can be edited by hand."""
+    v = str(valore).strip()
+    if not v or v.startswith("-") or INVISIBILI.search(v):
+        raise ValueError("write owner/repo, owner/repo#tag or the absolute path of a folder")
+    if SORGENTE_GITHUB.fullmatch(v):
+        return v
+    if cartella_locale(v) and Path(v).is_dir():
+        return v
+    raise ValueError("%s: write owner/repo, owner/repo#tag or the absolute path of a local folder that exists (no network paths)" % v)
 
 
 def regole_deny(cartella):

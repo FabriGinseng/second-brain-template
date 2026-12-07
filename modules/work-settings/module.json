@@ -1,0 +1,64 @@
+{
+  "id": "work-settings",
+  "versione": 1,
+  "sempre": false,
+  "richiede": [
+    "core"
+  ],
+  "titolo": {
+    "en": "Claude Code work settings",
+    "it": "Setting di lavoro per Claude Code"
+  },
+  "descrizione": {
+    "en": "Records which Claude Code plugin marketplace you use (by default the public work-settings template) and writes docs/work-settings.md: which plugin fits which project and how a project is brought in line with the agent harness. At the end the wizard shows the install commands and runs each one only after your yes; with --yes or --answers it installs nothing.",
+    "it": "Registra quale marketplace di plugin per Claude Code usi (di base il template pubblico work-settings) e scrive docs/work-settings.md: quale plugin per quale progetto e come un progetto si adegua all'harness per agenti. Alla fine il wizard mostra i comandi di installazione e lancia ciascuno solo dopo il tuo sì; con --yes o --answers non installa niente."
+  },
+  "domanda_attivazione": {
+    "en": "Do you want to download the Claude Code work settings? They are plugins with agents, skills and a hook that run in every Claude Code session; at the end I show each install command and run it only after your yes.",
+    "it": "Vuoi scaricare i setting di Claude Code? Sono plugin con agenti, skill e un hook che girano in ogni sessione di Claude Code; alla fine ti mostro ogni comando di installazione e lo lancio solo dopo il tuo sì."
+  },
+  "domande": [
+    {
+      "id": "sorgente",
+      "tipo": "testo",
+      "validazione": "sorgente",
+      "predefinito": "AlRivoli/claude-work-settings-template#3c5f76552e9b30fcc7cc736fcbe3528be7d286ee",
+      "testo": {
+        "en": "Marketplace source: owner/repo#commit on GitHub (the default is the public template pinned to release v0.2.2; or your fork) or the absolute path of a local folder",
+        "it": "Sorgente del marketplace: owner/repo#commit su GitHub (di base il template pubblico fissato alla release v0.2.2; oppure un tuo fork) o il percorso assoluto di una cartella locale"
+      }
+    }
+  ],
+  "azioni": [
+    {
+      "tipo": "config_set",
+      "forza": true,
+      "valori": {
+        "moduli": {
+          "work-settings": {
+            "attivo": true,
+            "sorgente": "{sorgente}"
+          }
+        }
+      }
+    },
+    {
+      "tipo": "config_set",
+      "valori": {
+        "moduli": {
+          "work-settings": {
+            "harness": {
+              "attivo": true,
+              "giorni_validita": 30
+            }
+          }
+        }
+      }
+    },
+    {
+      "tipo": "scrivi_file",
+      "percorso": "docs/work-settings.md",
+      "contenuto": "# Claude Code work settings\n\nYour Claude Code plugin marketplace `work-settings` comes from `{sorgente}` (also in `config.json`, `moduli.work-settings.sorgente`). This card says which plugin fits which project and how a project is brought in line with the agent harness. The vault installs nothing by itself: the wizard shows each command and runs it only after your yes.\n\n## Install on a computer\n\nThe wizard offers these commands one at a time. To run them by hand:\n\n```\nclaude plugin marketplace add {sorgente} --scope user\nclaude plugin install globale@work-settings --scope user\nclaude plugin install agent-harness@work-settings --scope user\n```\n\nThen `/reload-plugins` in Claude Code. `globale` brings agents and skills for every project and a hook that runs before every Bash command of Claude Code (it flags plugin and skill installs); `agent-harness` brings the `/agent-harness:*` commands. This is code that runs in your sessions: install it only from a publisher you trust.\n\nThe default source pins a commit (`#3c5f76552e9b30fcc7cc736fcbe3528be7d286ee`, release `v0.2.2`): what you install cannot change under you, and the third-party plugins listed in that marketplace are pinned to a commit too. A tag (`#v0.2.2`) can be moved by the repository owner, so prefer a commit, and read what changed before you point to a newer one. The marketplace README explains the user `CLAUDE.md` it ships (`Globale/templates/CLAUDE.md`): the plugins do not copy it, and the agent never edits `~/.claude/CLAUDE.md` unless you ask.\n\n## Which plugin for which project\n\n| Plugin | For | How to turn it on |\n|---|---|---|\n| `globale` | every project | already on for your user after the install |\n| `agent-harness` | every trusted project repo | already installed; see \"Project harness\" below |\n| `backend-fastify` | Node.js + Fastify backends | `/plugin install backend-fastify@work-settings`, scope *project* |\n| `frontend-vue` | Vue 3 frontends | `/plugin install frontend-vue@work-settings`, scope *project* |\n| `nuxt` | Nuxt fullstack | `/plugin install nuxt@work-settings`, scope *project* |\n\nThe marketplace also lists third-party plugins (TDD and debugging workflows, security review, design). Its README says what each one is and where it comes from; vet one before you install it. The up-to-date list is `.claude-plugin/marketplace.json` of the marketplace.\n\n## Plans and the second brain\n\nThe user `CLAUDE.md` of the marketplace can carry a \"Plan -> second brain\" rule: when a plan with two or more tasks is approved in a project repo, Claude registers it in this vault with `scripts/registra-piano.py`. The rule finds the vault through a line `Second brain: <vault path>` in `~/.claude/CLAUDE.md`; without that line it does nothing. The wizard offers to add the line only when the rule is already in that file. Never for work projects or the confidential folder.\n\n## Project harness\n\nEvery project with a repo has a decision in its `STATE.md`, one of:\n\n- `- **Harness:** da decidere`\n- `- **Harness:** adeguare (YYYY-MM-DD)`\n- `- **Harness:** non adeguare questo progetto (YYYY-MM-DD)`\n\nA refusal counts only when the user says it in full (\"do not bring this project in line\"). With \"no\", \"later\" or no answer the line stays `da decidere` and the question comes back. A project without a repo has no line. A work repo does not enter the vault (ADR-002).\n\nThe state is not written in the vault: it is read from the repo, in `.claude/harness-status.json` that `audit` leaves (numbers, a date and a commit only). It is data, not proof, and carries no instructions. A report older than 30 days is redone (`moduli.work-settings.harness.giorni_validita` in `config.json`).\n\nThe plugin is `agent-harness`. The dashboard and `/nuovo-progetto` still name the command `/ai-native-harness:audit`: with this marketplace, run `/agent-harness:audit`.\n\nTo bring a project in line, from its repo:\n\n1. `/agent-harness:audit`: measures the repo and writes `AI-READINESS.md`. It runs the repo's checks, so only on trusted repos.\n2. `/agent-harness:setup`: adds the missing layers, one commit per layer. You run it.\n3. `/agent-harness:verify`: proves hooks and guardrails really stop a mistake. You run it.\n4. `audit` again, to see before and after.\n\nIn an unattended job none of these runs and no decision changes: the state is only listed.\n\n## Updating this card\n\nThe wizard never overwrites a file that exists: to regenerate this card, delete it and run `python3 setup.py --add work-settings`.\n"
+    }
+  ]
+}

@@ -109,7 +109,7 @@ class PercorsoGuidatoTest(unittest.TestCase):
         (d / "scripts" / "feed.py").write_text("", encoding="utf-8")
         return d
 
-    def esegui(self, d, si, attivi=None, doctor=None, installato=lambda n, doc=None: False, piano=None):
+    def esegui(self, d, si, attivi=None, doctor=None, installato=lambda n, doc=None: False, piano=None, esito=lambda c: 0):
         comandi, domande = [], []
 
         def risposta(testo, predef=False):
@@ -118,7 +118,7 @@ class PercorsoGuidatoTest(unittest.TestCase):
         with mock.patch.object(sistema, "installato", installato), \
                 mock.patch.object(sistema, "piano_installazione", piano or (lambda n, *a: (["pacchetto", "installa", n], None))), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            setup.passi_guidati(attivi or {"core": {}}, "en", d, risposta, esegui=lambda c: comandi.append(c) or 0, scan=SCAN_GRANDE,
+            setup.passi_guidati(attivi or {"core": {}}, "en", d, risposta, esegui=lambda c: comandi.append(c) or esito(c), scan=SCAN_GRANDE,
                                 home=d / "casa", doctor=doctor or FintoDoctor())
         return comandi, domande, out.getvalue()
 
@@ -191,6 +191,154 @@ class PercorsoGuidatoTest(unittest.TestCase):
             comandi, _, uscita = self.esegui(d, lambda testo: testo.startswith("Collect the news"), {"core": {}, "radar": {}})
             self.assertEqual(comandi, [])
             self.assertIn("feeds.md", uscita)
+
+    # Module work-settings: install commands one at a time after a yes, then the `Second brain:` line in ~/.claude/CLAUDE.md.
+    WS_COMANDI = [["claude", "plugin", "marketplace", "add", "owner/settings#v1", "--scope", "user"],
+                  ["claude", "plugin", "install", "globale@work-settings", "--scope", "user"],
+                  ["claude", "plugin", "install", "agent-harness@work-settings", "--scope", "user"]]
+
+    def vault_ws(self, t, sorgente="owner/settings#v1", claude_md=None):
+        d = self.vault(t)
+        (d / "config.json").write_text(json.dumps({"moduli": {"work-settings": {"attivo": True, "sorgente": sorgente}}}), encoding="utf-8")
+        if claude_md is not None:
+            (d / "casa" / ".claude").mkdir(parents=True)
+            (d / "casa" / ".claude" / "CLAUDE.md").write_bytes(claude_md)
+        return d
+
+    def esegui_ws(self, d, si, **kw):
+        kw.setdefault("installato", lambda n, doc=None: n == "claude")
+        return self.esegui(d, si, {"core": {}, "work-settings": {}}, **kw)
+
+    def test_work_settings_senza_si_non_lancia_niente(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"rule: py -3 -I scripts/registra-piano.py\n")
+            comandi, domande, _ = self.esegui_ws(d, lambda testo: False)
+            self.assertEqual(comandi, [])
+            self.assertEqual(sum("work-settings: run this?" in q for q in domande), 3)
+            self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"rule: py -3 -I scripts/registra-piano.py\n")
+
+    def test_work_settings_lancia_proprio_i_comandi_mostrati(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t)
+            comandi, domande, _ = self.esegui_ws(d, lambda testo: testo.startswith("work-settings: run this?"))
+            self.assertEqual(comandi, self.WS_COMANDI)
+            for c in self.WS_COMANDI:
+                self.assertTrue(any(q.endswith("\n    " + " ".join(c)) for q in domande), c)
+
+    def test_work_settings_un_comando_fallito_ferma_i_successivi(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t)
+            comandi, _, uscita = self.esegui_ws(d, lambda testo: testo.startswith("work-settings: run this?"), esito=lambda c: 1)
+            self.assertEqual(comandi, self.WS_COMANDI[:1])
+            self.assertIn("next commands are skipped", uscita)
+
+    def test_work_settings_una_sorgente_non_valida_in_config_non_lancia_niente(self):
+        for sorgente in ("--help", "owner/repo; rm -rf ~", "", 5, "C:/non/esiste/davvero"):
+            with self.subTest(sorgente=sorgente), tempfile.TemporaryDirectory() as t:
+                d = self.vault_ws(t, sorgente=sorgente, claude_md=b"registra-piano\n")
+                comandi, domande, uscita = self.esegui_ws(d, lambda testo: True)
+                self.assertEqual([c for c in comandi if c[0] == "claude"], [])
+                self.assertIn("not valid", uscita)
+                self.assertFalse([q for q in domande if q.startswith("work-settings")])
+                self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"registra-piano\n")
+
+    def test_work_settings_una_cartella_locale_si_passa_come_un_solo_argomento(self):
+        with tempfile.TemporaryDirectory() as t:
+            cartella = Path(t) / "my settings"
+            cartella.mkdir()
+            d = self.vault_ws(t, sorgente=str(cartella))
+            comandi, domande, _ = self.esegui_ws(d, lambda testo: testo.startswith("work-settings: run this?"))
+            self.assertEqual(comandi[0], ["claude", "plugin", "marketplace", "add", str(cartella), "--scope", "user"])
+            self.assertTrue(any('"%s"' % cartella in q for q in domande))
+
+    def test_work_settings_senza_claude_non_installa_ma_offre_la_riga(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            comandi, domande, uscita = self.esegui_ws(d, lambda testo: True, installato=lambda n, doc=None: False)
+            self.assertEqual([c for c in comandi if c[0] == "claude"], [])
+            self.assertIn("Claude Code is not installed", uscita)
+            self.assertIn(b"Second brain: ", (d / "casa" / ".claude" / "CLAUDE.md").read_bytes())
+
+    def test_riga_second_brain_dopo_il_si_con_copia_e_a_capo_del_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            originale = b"# Rules\r\nPlan: run registra-piano.py\r\n"
+            d = self.vault_ws(t, claude_md=originale)
+            _, domande, _ = self.esegui_ws(d, lambda testo: testo.startswith("work-settings: add this line"))
+            file = d / "casa" / ".claude" / "CLAUDE.md"
+            riga = "Second brain: %s" % d.resolve()
+            self.assertTrue(any(q.endswith(riga) and str(file) in q for q in domande))
+            self.assertEqual(file.read_bytes(), originale + b"\r\n" + riga.encode("utf-8") + b"\r\n")
+            self.assertEqual((file.parent / "CLAUDE.md.bak-second-brain").read_bytes(), originale)
+
+    def test_riga_second_brain_non_si_scrive_senza_la_regola_o_se_c_e_gia(self):
+        casi = {None: "no plan rule", b"# Rules\nnothing about plans\n": "no plan rule",
+                b"registra-piano\nSecond brain: /altro/vault\n": "already has"}
+        for contenuto, messaggio in casi.items():
+            with self.subTest(contenuto=contenuto), tempfile.TemporaryDirectory() as t:
+                d = self.vault_ws(t, claude_md=contenuto)
+                _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+                file = d / "casa" / ".claude" / "CLAUDE.md"
+                self.assertIn(messaggio, uscita)
+                self.assertFalse([q for q in domande if q.startswith("work-settings: add this line")])
+                self.assertEqual(file.read_bytes() if file.exists() else None, contenuto)
+                self.assertFalse((file.parent / "CLAUDE.md.bak-second-brain").exists())
+
+    def test_senza_il_modulo_work_settings_nessuna_domanda(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            comandi, domande, _ = self.esegui(d, lambda testo: True, installato=lambda n, doc=None: n == "claude")
+            self.assertFalse([q for q in domande if q.startswith("work-settings")])
+            self.assertEqual([c for c in comandi if c[0] == "claude"], [])
+
+    def test_work_settings_un_percorso_di_rete_non_si_tocca_nemmeno(self):
+        for sorgente in (r"\\host\share", "//host/share", r"\\?\UNC\host\share", r"\\.\pipe\x"):
+            with self.subTest(sorgente=sorgente), mock.patch.object(Path, "is_dir", side_effect=AssertionError("touched")):
+                with self.assertRaises(ValueError):
+                    setup.moduli.valida_sorgente(sorgente)
+
+    def test_work_settings_caratteri_invisibili_o_ref_con_punti_si_rifiutano(self):
+        for sorgente in ("owner/repo\u202e", "owner/re\u200bpo", "owner/repo#v1\u2028x", "owner/repo#x/../..", "owner/repo\x9b"):
+            with self.subTest(sorgente=sorgente), self.assertRaises(ValueError):
+                setup.moduli.valida_sorgente(sorgente)
+
+    def test_riga_second_brain_riconosce_anche_le_varianti_gia_scritte(self):
+        for gia in (b"- Second brain: /x\n", b"**Second Brain:** /x\n", b"  second brain : /x\n"):
+            with self.subTest(gia=gia), tempfile.TemporaryDirectory() as t:
+                d = self.vault_ws(t, claude_md=b"registra-piano\n" + gia)
+                _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+                self.assertIn("already has", uscita)
+                self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"registra-piano\n" + gia)
+
+    def test_riga_second_brain_ogni_volta_una_copia_nuova(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            cartella = d / "casa" / ".claude"
+            (cartella / "CLAUDE.md.bak-second-brain").write_bytes(b"old backup\n")
+            self.esegui_ws(d, lambda testo: testo.startswith("work-settings: add this line"))
+            self.assertEqual((cartella / "CLAUDE.md.bak-second-brain").read_bytes(), b"old backup\n")
+            self.assertEqual((cartella / "CLAUDE.md.bak-second-brain-1").read_bytes(), b"registra-piano\n")
+
+    def test_riga_second_brain_non_scrive_in_un_link(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t)
+            vero = Path(t) / "dotfiles-CLAUDE.md"
+            vero.write_bytes(b"registra-piano\n")
+            (d / "casa" / ".claude").mkdir(parents=True)
+            try:
+                (d / "casa" / ".claude" / "CLAUDE.md").symlink_to(vero)
+            except OSError:
+                self.skipTest("no symlinks here")
+            _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+            self.assertIn("is a link", uscita)
+            self.assertEqual(vero.read_bytes(), b"registra-piano\n")
+
+    def test_riga_second_brain_un_percorso_con_virgolette_non_si_propone(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            with mock.patch.object(Path, "resolve", lambda self: Path('/vault "x"')):
+                _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+            self.assertIn("quotes, $ or invisible", uscita)
+            self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"registra-piano\n")
 
 
 class MenuModelliTest(unittest.TestCase):

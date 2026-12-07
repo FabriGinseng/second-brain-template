@@ -103,6 +103,16 @@ GUIDA = {
         "statusline_no": "I could not read %s as JSON: I left it alone. Add the status line by hand (README, \"When a page is empty\").",
         "jobs": "Register the scheduled jobs now (radar, chiusura, dashboard...)? You can remove them with: install_jobs.py --uninstall",
         "radar": "Collect the news and run the radar once now, so the Radar page has something to show?", "radar_vuoti": "Add feed addresses to memory/feeds.md first: skipped.",
+        "ws_sorgente_no": "work-settings: the marketplace source in config.json is not valid (%s): nothing run. Fix moduli.work-settings.sorgente.",
+        "ws_senza_claude": "work-settings: Claude Code is not installed, so the plugins are not installed. Install it, then run: python3 setup.py --add work-settings",
+        "ws_comando": "work-settings: run this? It installs code from the marketplace you chose (skills, agents and hooks that run in every Claude Code session, in every project) at the revision after #:\n    %s",
+        "ws_percorso_strano": "work-settings: the vault path has quotes, $ or invisible characters, so I did not offer the line for %s. Add \"Second brain: <vault path>\" by hand if you want it.",
+        "ws_link": "work-settings: %s is a link (a dotfiles repo?): I did not write to it, because the line holds your vault path. If you want it, add this line by hand:\n    %s",
+        "ws_fermo": "work-settings: the next commands are skipped. Run them by hand once the problem is fixed (docs/work-settings.md).",
+        "ws_md_illeggibile": "work-settings: I could not read %s: left alone.",
+        "ws_regola_manca": "work-settings: %s has no plan rule to read it, so I did not write the line. If you add the \"Plan -> second brain\" rule there, add this line too:\n    %s",
+        "ws_riga_c_e": "work-settings: %s already has a \"Second brain:\" line: left as it is.",
+        "ws_riga": "work-settings: add this line to %s, so the plan rule finds this vault? Every Claude Code session will read this path, work projects too (a copy of the file is kept first)\n    %s",
     },
     "it": {
         "scan": "Il tuo computer: %s",
@@ -121,6 +131,16 @@ GUIDA = {
         "statusline_no": "Non riesco a leggere %s come JSON: l'ho lasciato stare. Aggiungi la barra di stato a mano (README, «Quando una pagina è vuota»).",
         "jobs": "Registro ora i job pianificati (radar, chiusura, dashboard...)? Si tolgono con: install_jobs.py --uninstall",
         "radar": "Raccolgo le novità e lancio il radar una volta adesso, così la pagina Radar ha qualcosa da mostrare?", "radar_vuoti": "Prima metti gli indirizzi dei feed in memory/feeds.md: saltato.",
+        "ws_sorgente_no": "work-settings: la sorgente del marketplace in config.json non è valida (%s): non lancio niente. Correggi moduli.work-settings.sorgente.",
+        "ws_senza_claude": "work-settings: Claude Code non è installato, quindi non installo i plugin. Installalo, poi lancia: python3 setup.py --add work-settings",
+        "ws_comando": "work-settings: lancio questo? Installa codice dal marketplace che hai scelto (skill, agenti e hook che girano in ogni sessione di Claude Code, in ogni progetto) alla revisione dopo #:\n    %s",
+        "ws_percorso_strano": "work-settings: il percorso del vault contiene virgolette, $ o caratteri invisibili, quindi non ho proposto la riga per %s. Se la vuoi, aggiungi a mano «Second brain: <percorso del vault>».",
+        "ws_link": "work-settings: %s è un link (un repo di dotfile?): non ci ho scritto, perché la riga contiene il percorso del tuo vault. Se la vuoi, aggiungi a mano questa riga:\n    %s",
+        "ws_fermo": "work-settings: salto i comandi successivi. Lanciali a mano quando il problema è risolto (docs/work-settings.md).",
+        "ws_md_illeggibile": "work-settings: non riesco a leggere %s: l'ho lasciato stare.",
+        "ws_regola_manca": "work-settings: in %s non c'è la regola dei piani che legge la riga, quindi non l'ho scritta. Se aggiungi lì la regola «Plan -> second brain», aggiungi anche questa riga:\n    %s",
+        "ws_riga_c_e": "work-settings: in %s c'è già una riga «Second brain:»: l'ho lasciata com'è.",
+        "ws_riga": "work-settings: aggiungo questa riga a %s, così la regola dei piani trova questo vault? Ogni sessione di Claude Code leggerà questo percorso, anche nei progetti di lavoro (prima ne tengo una copia)\n    %s",
     },
 }
 _SCAN = []
@@ -199,6 +219,8 @@ def passi_guidati(attivi, lingua, radice, si, esegui=sistema.esegui, scan=None, 
     if regole.exists() and si(g["regole"] % (regole, impostazioni), False):
         codice = esegui([sys.executable, "-I", str(regole), "--si"])
         print("  " + (g["ok"] if codice == 0 else g["fallito"] % (codice, "%s -I %s" % (sys.executable, regole))))
+    if "work-settings" in attivi:
+        passo_work_settings(cfg, g, radice, si, esegui, home, d)
     if (radice / "install_jobs.py").exists() and si(g["jobs"], False):
         esegui([sys.executable, str(radice / "install_jobs.py")])
     if "radar" in attivi and (radice / "scripts" / "feed.py").exists() and si(g["radar"], False):
@@ -208,6 +230,74 @@ def passi_guidati(attivi, lingua, radice, si, esegui=sistema.esegui, scan=None, 
         else:
             for script in ("feed.py", "radar.py"):
                 esegui([sys.executable, "-I", str(radice / "scripts" / script)])
+
+
+# The plugins the work-settings card relies on: `globale` (team agents and skills) and `agent-harness` (/agent-harness:audit).
+PLUGIN_WORK_SETTINGS = ("globale", "agent-harness")
+
+
+def passo_work_settings(cfg, g, radice, si, esegui, home, doctor):
+    """Module work-settings: register the marketplace and install its two plugins, one command at a time and only after a yes,
+    then offer the `Second brain:` line in ~/.claude/CLAUDE.md. The source is checked again here: config.json can be edited by hand,
+    and it must never decide what runs."""
+    ws = (cfg.get("moduli") or {}).get("work-settings")
+    try:
+        sorgente = moduli.valida_sorgente(ws.get("sorgente", "") if isinstance(ws, dict) else "")
+    except ValueError as e:
+        print("  " + g["ws_sorgente_no"] % e)
+        return
+    if not sistema.installato("claude", doctor):
+        print("  " + g["ws_senza_claude"])
+    else:
+        comandi = [["claude", "plugin", "marketplace", "add", sorgente, "--scope", "user"]]
+        comandi += [["claude", "plugin", "install", p + "@work-settings", "--scope", "user"] for p in PLUGIN_WORK_SETTINGS]
+        for comando in comandi:
+            mostrato = " ".join('"%s"' % x if " " in x else x for x in comando)
+            if not si(g["ws_comando"] % mostrato, False):
+                continue
+            codice = esegui(comando)
+            print("  " + (g["ok"] if codice == 0 else g["fallito"] % (codice, mostrato)))
+            if codice != 0:
+                print("  " + g["ws_fermo"])
+                break
+    # The plan rule of the user's CLAUDE.md finds the vault through this line. Written only where that rule already is, never over
+    # an existing line, appended (the rest of the file is not rewritten) after a backup copy.
+    file = Path(home or Path.home()) / ".claude" / "CLAUDE.md"
+    percorso = str(Path(radice).resolve())
+    riga = "Second brain: " + percorso
+    # The agent pastes this path into a command in quotes: a quote, backtick or $ would break out of them, an invisible character
+    # would split the line or hide what the prompt shows. Such a path is never written: the user adds the line by hand.
+    if moduli.INVISIBILI.search(percorso) or re.search(r'["`$]', percorso):
+        print("  " + g["ws_percorso_strano"] % file)
+        return
+    try:
+        grezzo = file.read_bytes() if file.exists() else None
+        testo = None if grezzo is None else grezzo.decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        print("  " + g["ws_md_illeggibile"] % file)
+        return
+    if testo is None or "registra-piano" not in testo:
+        print("  " + g["ws_regola_manca"] % (file, riga))
+    elif re.search(r"^\s*(?:[-*]\s*)?\**\s*second brain\s*:", testo, re.M | re.I):
+        print("  " + g["ws_riga_c_e"] % file)
+    elif file.is_symlink():  # often a dotfiles repo: the path (with the user name) would land in a tracked file
+        print("  " + g["ws_link"] % (file, riga))
+    elif si(g["ws_riga"] % (file, riga), False):
+        for n in range(100):  # a new backup each time, never over an old one or through a link left with that name
+            copia = file.with_name(file.name + ".bak-second-brain" + ("-%d" % n if n else ""))
+            try:
+                with open(copia, "xb") as f:
+                    f.write(grezzo)
+                break
+            except FileExistsError:
+                continue
+        else:
+            print("  " + g["ws_md_illeggibile"] % file)
+            return
+        a_capo = b"\r\n" if b"\r\n" in grezzo else b"\n"
+        with open(file, "ab") as f:
+            f.write((b"" if grezzo.endswith(b"\n") else a_capo) + a_capo + riga.encode("utf-8") + a_capo)
+        print("  " + g["ok"])
 
 
 def modello_mod():
@@ -297,6 +387,8 @@ def verifica(d, valore):
         if provider == "ollama":
             modello_mod().valida_nome(nome)
         return valore
+    if d.get("validazione") == "sorgente":
+        return moduli.valida_sorgente(una_riga(valore))
     if d.get("validazione") == "url":
         voci = valore if isinstance(valore, list) else [v for v in re.split(r"[\s,]+", str(valore)) if v]
         if not all(isinstance(v, str) and URL_HTTP.fullmatch(v) for v in voci):

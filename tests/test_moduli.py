@@ -350,5 +350,40 @@ class BozzeServiziTest(unittest.TestCase):
             self.assertIn("## altro", testo)
 
 
+class WorkSettingsTest(unittest.TestCase):
+    def test_scrive_sorgente_harness_e_scheda_senza_installare(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = vault(t)
+            with mock.patch.object(setup, "passo_work_settings") as passo:
+                lancia(d, {"nome": "Ada", "moduli": {"work-settings": {"attivo": True}}})
+            passo.assert_not_called()  # --answers: the install commands are never even offered
+            ws = json.loads((d / "config.json").read_text(encoding="utf-8"))["moduli"]["work-settings"]
+            self.assertEqual(ws["sorgente"], "AlRivoli/claude-work-settings-template#3c5f76552e9b30fcc7cc736fcbe3528be7d286ee")
+            self.assertEqual(ws["harness"], {"attivo": True, "giorni_validita": 30})
+            scheda = (d / "docs" / "work-settings.md").read_text(encoding="utf-8")
+            self.assertIn("claude plugin marketplace add AlRivoli/claude-work-settings-template#3c5f76552e9b30fcc7cc736fcbe3528be7d286ee --scope user", scheda)
+            self.assertNotIn("{sorgente}", scheda)
+
+    def test_una_sorgente_non_valida_ferma_tutto_prima_di_scrivere(self):
+        for sorgente in ("--scope=project", "owner/repo extra", "owner/..", "a/b#-x"):
+            with self.subTest(sorgente=sorgente), tempfile.TemporaryDirectory() as t:
+                d = vault(t)
+                with self.assertRaises(SystemExit):
+                    lancia(d, {"nome": "Ada", "moduli": {"work-settings": {"attivo": True, "sorgente": sorgente}}})
+                self.assertFalse((d / "config.json").exists())
+
+    def test_sorgenti_accettate(self):
+        with tempfile.TemporaryDirectory() as t:
+            for sorgente in ("owner/repo", "my-org/claude-work-settings-template#v0.2.1", "o/r#release/1.0", t):
+                self.assertEqual(moduli.valida_sorgente(sorgente), sorgente)
+
+    def test_non_attivo_di_base(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = vault(t)
+            lancia(d, {"nome": "Ada"})
+            self.assertNotIn("work-settings", json.loads((d / "config.json").read_text(encoding="utf-8")).get("moduli", {}))
+            self.assertFalse((d / "docs" / "work-settings.md").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,9 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+- Optional module `work-settings` (default no): pick the Claude Code plugin marketplace (by default the public template `AlRivoli/claude-work-settings-template#3c5f76552e9b30fcc7cc736fcbe3528be7d286ee`, pinned to the commit of release v0.2.2, or your fork, or a local folder), recorded in `config.json` with the project harness settings that the dashboard and `/nuovo-progetto` already read, plus the card `docs/work-settings.md`. In the guided steps the wizard shows `claude plugin marketplace add` and the `install` of `globale` and `agent-harness`, and runs each one only after a yes; the first failure skips the rest, and with `--yes`, `--answers` or `--dry-run` nothing is offered. The source is validated on the answer and again before it runs (`owner/repo[#ref]` or an existing folder on a local drive: a UNC or device path is refused before it is touched, since checking it would open a network connection; no leading `-`, no control, bidi or zero-width characters; passed as one argument and never through a shell), because `config.json` can be edited by hand. Then, only when `~/.claude/CLAUDE.md` already has the plan rule that calls `registra-piano.py` and no `Second brain:` line, it offers to append `Second brain: <vault path>` (a new backup copy each time, the rest of the file is not rewritten). It does not write through a link (a dotfiles repo would get the path), nor a path with quotes, `$` or invisible characters.
+
 ### Changed
 - The dashboard listens on port 8766 instead of 8765 (server, tray on macOS and Windows, `avvio.py`, the `dashboard` job description and the docs). Open http://127.0.0.1:8766; if you start it by hand, nothing else changes.
 
